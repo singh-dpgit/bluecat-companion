@@ -84,8 +84,7 @@ class PetOverlayService : Service() {
         updateScreenSize()
 
         setupMainPet()
-        setupMiniBatteryPet()
-        registerReceivers()
+                registerReceivers()
         applyPreferences()
 
         // Always start sleeping -> immediately wake up nicely on service launch
@@ -108,7 +107,7 @@ class PetOverlayService : Service() {
 
     private fun setupMainPet() {
         val density = resources.displayMetrics.density
-        val sizePx = (118f * density * PetPreferences.getScale(this)).toInt()
+        val sizePx = (136f * density * PetPreferences.getScale(this)).toInt()
 
         petView = PetCanvasView(this)
         petParams = WindowManager.LayoutParams(
@@ -349,14 +348,14 @@ class PetOverlayService : Service() {
 
     private fun applyPreferences() {
         val density = resources.displayMetrics.density
-        val sizePx = (118f * density * PetPreferences.getScale(this)).toInt()
+        val sizePx = (136f * density * PetPreferences.getScale(this)).toInt()
         petParams.width = sizePx
         petParams.height = sizePx
         petView.showBubbles = PetPreferences.isBubblesEnabled(this)
         if (petView.isAttachedToWindow) {
             windowManager.updateViewLayout(petView, petParams)
         }
-        miniBatteryView?.visibility = if (PetPreferences.isBatteryPetEnabled(this)) View.VISIBLE else View.GONE
+        miniBatteryView?.visibility = View.GONE
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {

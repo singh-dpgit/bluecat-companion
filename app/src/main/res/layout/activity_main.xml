@@ -163,7 +163,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="3. Size &amp; Battery Mini-Pet"
+                    android:text="3. Size &amp; Display"
                     android:textColor="@color/text_dark"
                     android:textSize="16sp"
                     android:textStyle="bold" />
@@ -190,7 +190,9 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="12dp"
                     android:checked="true"
-                    android:text="Show Mini Lounging Battery Pet (Red at ≤20%)" />
+                    android:text="Show Mini Lounging Battery Pet (Red at ≤20%)"
+                    android:textColor="@color/text_dark"
+                    android:visibility="gone" />
 
                 <Switch
                     android:id="@+id/switchSpeechBubble"
@@ -198,7 +200,8 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:checked="true"
-                    android:text="Show Cute Speech Bubbles (Hiii / Bye-Bye)" />
+                    android:text="Show Cute Speech Bubbles (Hiii / Bye-Bye)"
+                    android:textColor="@color/text_dark" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
 
