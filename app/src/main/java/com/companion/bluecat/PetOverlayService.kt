@@ -4,11 +4,14 @@ import android.animation.ValueAnimator
 import android.app.*
 import android.content.*
 import android.content.res.Configuration
+import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.*
 import android.provider.Settings
 import android.view.*
+import android.widget.TextView
 import android.view.animation.AccelerateDecelerateInterpolator
 import androidx.core.app.NotificationCompat
 import kotlin.math.abs
@@ -42,6 +45,17 @@ class PetOverlayService : Service() {
     private var tapStep = 0
     private var homeX = 0
     private var homeY = 0
+    private var isAwayForVideo = false
+    private var isStarMode = false
+    private var starView: TextView? = null
+    private var starParams: WindowManager.LayoutParams? = null
+    private var byeWalkRunnable: Runnable? = null
+
+    private val sysReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            eventReceiver.onReceive(context, intent)
+        }
+    }
 
     private val eventReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -88,6 +102,7 @@ class PetOverlayService : Service() {
         updateScreenSize()
 
         setupMainPet()
+        setupStarView()
                 registerReceivers()
         applyPreferences()
 
@@ -109,7 +124,8 @@ class PetOverlayService : Service() {
         }
     }
 
-    private fun setupMainPet() {
+    private fun setupMainPet()
+        setupStarView() {
         val density = resources.displayMetrics.density
         val sizePx = (136f * density * PetPreferences.getScale(this)).toInt()
 
@@ -133,6 +149,13 @@ class PetOverlayService : Service() {
         var startX = 0
         var startY = 0
         var moved = false
+        var longPressed = false
+        val longPressRunnable = Runnable {
+            if (!moved && !isStarMode) {
+                longPressed = true
+                shrinkToStar()
+            }
+        }
 
         petView.setOnTouchListener { _, event ->
             when (event.action) {
@@ -143,19 +166,31 @@ class PetOverlayService : Service() {
                     startX = petParams.x
                     startY = petParams.y
                     moved = false
+                    longPressed = false
+                    handler.postDelayed(longPressRunnable, 550L)
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val mx = (event.rawX - dX).toInt()
                     val my = (event.rawY - dY).toInt()
-                    if (abs(mx) > 8 || abs(my) > 8) moved = true
+                    if (abs(mx) > 10 || abs(my) > 10) {
+                        moved = true
+                        handler.removeCallbacks(longPressRunnable)
+                    }
                     petParams.x = (startX + mx).coerceIn(-petParams.width / 4, screenW - (petParams.width * 3 / 4))
                     petParams.y = (startY + my).coerceIn(60, screenH - petParams.height - 80)
                     windowManager.updateViewLayout(petView, petParams)
                     true
                 }
+                MotionEvent.ACTION_CANCEL -> {
+                    handler.removeCallbacks(longPressRunnable)
+                    true
+                }
                 MotionEvent.ACTION_UP -> {
-                    if (!moved) {
+                    handler.removeCallbacks(longPressRunnable)
+                    if (longPressed) {
+                        true
+                    } else if (!moved) {
                         val now = SystemClock.uptimeMillis()
                         if (now - lastTapMs < 320L) {
                             // Double tap: open Google Gemini app!
@@ -176,6 +211,117 @@ class PetOverlayService : Service() {
         }
 
         windowManager.addView(petView, petParams)
+    }
+
+    private fun setupStarView() {
+        val d = resources.displayMetrics.density
+        val sz = (36f * d).toInt()
+        val star = TextView(this).apply {
+            text = "★"
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            visibility = View.GONE
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.argb(215, 0, 149, 217))
+                setStroke((2f * d).toInt(), Color.parseColor("#FFD23F"))
+            }
+        }
+        val params = WindowManager.LayoutParams(
+            sz, sz,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = screenW - sz - (10 * d).toInt()
+            y = (screenH * 0.62f).toInt()
+        }
+
+        var dx = 0f; var dy = 0f; var sx = 0; var sy = 0; var moved = false; var expanded = false
+        val expandRunnable = Runnable {
+            if (!moved && isStarMode) {
+                expanded = true
+                expandFromStar()
+            }
+        }
+
+        star.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    dx = event.rawX; dy = event.rawY; sx = params.x; sy = params.y
+                    moved = false; expanded = false
+                    handler.postDelayed(expandRunnable, 550L)
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val mx = (event.rawX - dx).toInt()
+                    val my = (event.rawY - dy).toInt()
+                    if (abs(mx) > 10 || abs(my) > 10) {
+                        moved = true
+                        handler.removeCallbacks(expandRunnable)
+                    }
+                    params.x = (sx + mx).coerceIn(0, screenW - sz)
+                    params.y = (sy + my).coerceIn(60, screenH - sz - 60)
+                    windowManager.updateViewLayout(star, params)
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    handler.removeCallbacks(expandRunnable)
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    handler.removeCallbacks(expandRunnable)
+                    if (!expanded && moved) {
+                        val margin = (8f * d).toInt()
+                        params.x = if (params.x + sz / 2 < screenW / 2) margin else screenW - sz - margin
+                        windowManager.updateViewLayout(star, params)
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+
+        starView = star
+        starParams = params
+        windowManager.addView(star, params)
+    }
+
+    private fun shrinkToStar() {
+        val star = starView ?: return
+        val sp = starParams ?: return
+        isStarMode = true
+        activeAnimator?.cancel()
+        handler.removeCallbacks(idleRunnable)
+        byeWalkRunnable?.let { handler.removeCallbacks(it) }
+
+        // Place the little star right where BlueCat's center was!
+        sp.x = (petParams.x + petParams.width / 2 - sp.width / 2).coerceIn(0, screenW - sp.width)
+        sp.y = (petParams.y + petParams.height / 2 - sp.height / 2).coerceIn(60, screenH - sp.height - 60)
+        petView.visibility = View.GONE
+        star.visibility = View.VISIBLE
+        windowManager.updateViewLayout(star, sp)
+    }
+
+    private fun expandFromStar() {
+        val star = starView ?: return
+        val sp = starParams ?: return
+        isStarMode = false
+        isAwayForVideo = false
+
+        // Pop BlueCat right back out of the Star at the Star's current position!
+        petParams.x = (sp.x + sp.width / 2 - petParams.width / 2).coerceIn(0, (screenW - petParams.width).coerceAtLeast(0))
+        petParams.y = (sp.y + sp.height / 2 - petParams.height / 2).coerceIn(60, (screenH - petParams.height - 60).coerceAtLeast(60))
+        star.visibility = View.GONE
+        petView.customBubbleText = null
+        petView.visibility = View.VISIBLE
+        petView.state = PetState.WAVING_HI
+        windowManager.updateViewLayout(petView, petParams)
+        handler.postDelayed(idleRunnable, 2400L)
     }
 
     private fun setupMiniBatteryPet() {
@@ -202,11 +348,13 @@ class PetOverlayService : Service() {
     }
 
     private fun registerReceivers() {
-        val filter = IntentFilter().apply {
+        val sysFilter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_USER_PRESENT)
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_BATTERY_CHANGED)
+        }
+        val appFilter = IntentFilter().apply {
             addAction(ACTION_VIDEO_STATE)
             addAction(ACTION_TEST_WAKE)
             addAction(ACTION_TEST_BYE)
@@ -214,9 +362,11 @@ class PetOverlayService : Service() {
             addAction(ACTION_RELOAD_PREFS)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            registerReceiver(eventReceiver, filter, RECEIVER_NOT_EXPORTED)
+            registerReceiver(sysReceiver, sysFilter, RECEIVER_EXPORTED)
+            registerReceiver(eventReceiver, appFilter, RECEIVER_NOT_EXPORTED)
         } else {
-            registerReceiver(eventReceiver, filter)
+            registerReceiver(sysReceiver, sysFilter)
+            registerReceiver(eventReceiver, appFilter)
         }
     }
 
@@ -231,6 +381,7 @@ class PetOverlayService : Service() {
     }
 
     private fun onPhoneWakeUp() {
+        if (isStarMode) return
         handler.removeCallbacks(idleRunnable)
         activeAnimator?.cancel()
         petView.visibility = View.VISIBLE
@@ -239,9 +390,11 @@ class PetOverlayService : Service() {
             petParams.x = screenW - petParams.width - 16
             windowManager.updateViewLayout(petView, petParams)
         }
+        petView.customBubbleText = null
+        isAwayForVideo = false
         petView.state = PetState.WAKING_ON_BED
         PetPreferences.saveLastState(this, PetState.WAKING_ON_BED)
-        handler.postDelayed(idleRunnable, 2800L)
+        handler.postDelayed(idleRunnable, 3200L)
     }
 
     private fun onPhoneSleep() {
@@ -394,25 +547,28 @@ class PetOverlayService : Service() {
     }
 
     private fun startByeWalkOff() {
-        if (petView.state == PetState.WALKING_OFF || petView.state == PetState.HIDDEN_FOR_VIDEO) return
+        if (isAwayForVideo || isStarMode) return
+        isAwayForVideo = true
         handler.removeCallbacks(idleRunnable)
+        byeWalkRunnable?.let { handler.removeCallbacks(it) }
         activeAnimator?.cancel()
 
         // Step 1: Wave Bye-Bye cutely
+        petView.customBubbleText = null
         petView.facingRight = true
         petView.state = PetState.WAVING_BYE
 
-        // Step 2: Walk smoothly to the opposite edge and disappear off screen
-        handler.postDelayed({
-            if (petView.state != PetState.WAVING_BYE) return@postDelayed
+        // Step 2: Walk smoothly off edge
+        val run = Runnable {
+            if (!isAwayForVideo) return@Runnable
             val onRightHalf = (petParams.x + petParams.width / 2) >= screenW / 2
-            val targetX = if (onRightHalf) -petParams.width - 40 else screenW + 40
-            petView.facingRight = !onRightHalf
+            val targetX = if (onRightHalf) screenW + 40 else -petParams.width - 40
+            petView.facingRight = onRightHalf
             petView.state = PetState.WALKING_OFF
 
             val startX = petParams.x
             activeAnimator = ValueAnimator.ofInt(startX, targetX).apply {
-                duration = 2200L
+                duration = 1600L
                 interpolator = AccelerateDecelerateInterpolator()
                 addUpdateListener { va ->
                     petParams.x = va.animatedValue as Int
@@ -422,7 +578,7 @@ class PetOverlayService : Service() {
                 }
                 addListener(object : android.animation.AnimatorListenerAdapter() {
                     override fun onAnimationEnd(animation: android.animation.Animator) {
-                        if (petView.state == PetState.WALKING_OFF) {
+                        if (isAwayForVideo) {
                             petView.state = PetState.HIDDEN_FOR_VIDEO
                             petView.visibility = View.GONE
                         }
@@ -430,22 +586,31 @@ class PetOverlayService : Service() {
                 })
                 start()
             }
-        }, 1200L)
+        }
+        byeWalkRunnable = run
+        handler.postDelayed(run, 1000L)
     }
 
     private fun startWalkBackIn() {
-        if (petView.state != PetState.HIDDEN_FOR_VIDEO && petView.state != PetState.WALKING_OFF) return
+        if (!isAwayForVideo || isStarMode) return
+        isAwayForVideo = false
+        byeWalkRunnable?.let { handler.removeCallbacks(it) }
+        handler.removeCallbacks(idleRunnable)
         activeAnimator?.cancel()
+
         val density = resources.displayMetrics.density
         val targetX = screenW - petParams.width - (12 * density).toInt()
-        petParams.x = screenW + 20
-        petView.facingRight = false
-        petView.visibility = View.VISIBLE
+        if (petView.visibility != View.VISIBLE) {
+            petParams.x = screenW + 20
+            petView.visibility = View.VISIBLE
+            windowManager.updateViewLayout(petView, petParams)
+        }
+        petView.customBubbleText = null
+        petView.facingRight = targetX >= petParams.x
         petView.state = PetState.WALKING_IN
-        windowManager.updateViewLayout(petView, petParams)
 
         activeAnimator = ValueAnimator.ofInt(petParams.x, targetX).apply {
-            duration = 1400L
+            duration = 1300L
             interpolator = AccelerateDecelerateInterpolator()
             addUpdateListener { va ->
                 petParams.x = va.animatedValue as Int
@@ -455,9 +620,11 @@ class PetOverlayService : Service() {
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: android.animation.Animator) {
-                    petView.facingRight = true
-                    petView.state = PetState.WAVING_HI
-                    handler.postDelayed(idleRunnable, 2000L)
+                    if (!isAwayForVideo) {
+                        petView.facingRight = false
+                        petView.state = PetState.WAVING_HI
+                        handler.postDelayed(idleRunnable, 2000L)
+                    }
                 }
             })
             start()
@@ -538,8 +705,10 @@ class PetOverlayService : Service() {
         activeAnimator?.cancel()
         handler.removeCallbacksAndMessages(null)
         runCatching { unregisterReceiver(eventReceiver) }
+        runCatching { unregisterReceiver(sysReceiver) }
         runCatching { if (::petView.isInitialized && petView.isAttachedToWindow) windowManager.removeView(petView) }
         runCatching { miniBatteryView?.let { if (it.isAttachedToWindow) windowManager.removeView(it) } }
+        runCatching { starView?.let { if (it.isAttachedToWindow) windowManager.removeView(it) } }
         super.onDestroy()
     }
 }

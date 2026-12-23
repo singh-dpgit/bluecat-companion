@@ -11,8 +11,8 @@ android {
         applicationId = "com.companion.bluecat"
         minSdk = 26
         targetSdk = 34
-        versionCode = 6
-        versionName = "6.0.0"
+        versionCode = 9
+        versionName = "9.0.0"
     }
 
     buildTypes {

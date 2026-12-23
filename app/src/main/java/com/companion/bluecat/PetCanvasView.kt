@@ -30,6 +30,8 @@ class PetCanvasView(context: Context) : View(context) {
 
     private val sitBlue = BitmapFactory.decodeResource(resources, R.drawable.bluecat_sit)
     private val sitRed = BitmapFactory.decodeResource(resources, R.drawable.bluecat_sit_red)
+    private val sitBlinkBlue = BitmapFactory.decodeResource(resources, R.drawable.bluecat_sit_blink)
+    private val sitBlinkRed = BitmapFactory.decodeResource(resources, R.drawable.bluecat_sit_blink_red)
     private val wishBlue = BitmapFactory.decodeResource(resources, R.drawable.bluecat_sprite)
     private val wishRed = BitmapFactory.decodeResource(resources, R.drawable.bluecat_sprite_red)
     private val danceBlue = BitmapFactory.decodeResource(resources, R.drawable.bluecat_dance)
@@ -41,6 +43,9 @@ class PetCanvasView(context: Context) : View(context) {
 
     private var animTime = 0f
     private var stateTime = 0f
+    private var blinkTimer = 0f
+    private var isBlinking = false
+    private var nextBlinkAt = 2.6f
     private var lastFrameNs = System.nanoTime()
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -78,6 +83,15 @@ class PetCanvasView(context: Context) : View(context) {
         lastFrameNs = now
         animTime += dt
         stateTime += dt
+        blinkTimer += dt
+        if (!isBlinking && blinkTimer >= nextBlinkAt) {
+            isBlinking = true
+            blinkTimer = 0f
+        } else if (isBlinking && blinkTimer >= 0.16f) {
+            isBlinking = false
+            blinkTimer = 0f
+            nextBlinkAt = 2.4f + ((animTime * 1.9f) % 2.5f)
+        }
 
         val activeBmp = when (state) {
             PetState.WAVING_HI, PetState.WAVING_BYE, PetState.WAKING_ON_BED, PetState.SNACK_TIME ->
@@ -89,7 +103,11 @@ class PetCanvasView(context: Context) : View(context) {
             PetState.MOONWALK, PetState.WALKING_OFF, PetState.WALKING_IN ->
                 if (lowBatteryMode) walkRed else walkBlue
             else ->
-                if (lowBatteryMode) sitRed else sitBlue
+                if (isBlinking) {
+                    if (lowBatteryMode) sitBlinkRed else sitBlinkBlue
+                } else {
+                    if (lowBatteryMode) sitRed else sitBlue
+                }
         }
 
         val w = width.toFloat()
