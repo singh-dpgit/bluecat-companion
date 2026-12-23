@@ -1,0 +1,10 @@
+<resources>
+    <color name="cat_blue">#1D9BF0</color>
+    <color name="cat_blue_dark">#0D6EBD</color>
+    <color name="collar_red">#E63946</color>
+    <color name="bell_gold">#FFD166</color>
+    <color name="bg_light">#F4F8FD</color>
+    <color name="card_white">#FFFFFF</color>
+    <color name="text_dark">#1A2433</color>
+    <color name="text_muted">#5C6B82</color>
+</resources>

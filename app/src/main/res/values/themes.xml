@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.BlueCat" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/cat_blue</item>
+        <item name="colorPrimaryVariant">@color/cat_blue_dark</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="android:statusBarColor">@color/bg_light</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>
