@@ -5,6 +5,7 @@ import android.app.*
 import android.content.*
 import android.content.res.Configuration
 import android.graphics.PixelFormat
+import android.net.Uri
 import android.os.*
 import android.provider.Settings
 import android.view.*
@@ -53,7 +54,7 @@ class PetOverlayService : Service() {
                         status == BatteryManager.BATTERY_STATUS_FULL
                     miniBatteryView?.batteryPercent = pct
                     miniBatteryView?.isCharging = charging
-                    petView.lowBatteryMode = pct <= 20
+                    petView.lowBatteryMode = (pct <= 20)
                 }
                 ACTION_VIDEO_STATE -> {
                     val playing = intent.getBooleanExtra(EXTRA_VIDEO_PLAYING, false)
@@ -154,8 +155,8 @@ class PetOverlayService : Service() {
                     if (!moved) {
                         val now = SystemClock.uptimeMillis()
                         if (now - lastTapMs < 320L) {
-                            // Double tap: toggle sleep on bed vs watch
-                            if (petView.state == PetState.SLEEPING_ON_BED) onPhoneWakeUp() else enterBedSleep()
+                            // Double tap: open Google Gemini app!
+                            openGeminiApp()
                         } else {
                             // Single tap: cute wave Hi or quick snack!
                             petView.state = if (petView.state == PetState.WAVING_HI) PetState.SNACK_TIME else PetState.WAVING_HI
@@ -245,6 +246,28 @@ class PetOverlayService : Service() {
         handler.removeCallbacks(idleRunnable)
         activeAnimator?.cancel()
         enterBedSleep()
+    }
+
+    private fun openGeminiApp() {
+        petView.customBubbleText = "Opening ChatGPT!"
+        petView.state = PetState.WAVING_HI
+        handler.postDelayed({
+            petView.customBubbleText = null
+            if (petView.state == PetState.WAVING_HI) petView.state = PetState.IDLE_WATCH
+        }, 1600L)
+        try {
+            val geminiIntent = packageManager.getLaunchIntentForPackage("com.openai.chatgpt")
+            if (geminiIntent != null) {
+                geminiIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(geminiIntent)
+            } else {
+                val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://chatgpt.com")).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(webIntent)
+            }
+        } catch (_: Exception) {
+        }
     }
 
     private fun enterBedSleep() {
