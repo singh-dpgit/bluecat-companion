@@ -39,6 +39,9 @@ class PetOverlayService : Service() {
     private var screenH = 2400
     private var activeAnimator: ValueAnimator? = null
     private var lastTapMs = 0L
+    private var tapStep = 0
+    private var homeX = 0
+    private var homeY = 0
 
     private val eventReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -158,10 +161,9 @@ class PetOverlayService : Service() {
                             // Double tap: open Google Gemini app!
                             openGeminiApp()
                         } else {
-                            // Single tap: cute wave Hi or quick snack!
-                            petView.state = if (petView.state == PetState.WAVING_HI) PetState.SNACK_TIME else PetState.WAVING_HI
-                            handler.removeCallbacks(idleRunnable)
-                            handler.postDelayed(idleRunnable, 2400L)
+                            // Single-tap 6-step fun loop:
+                            // 1) Wish -> 2) Dance -> 3) Heart -> 4) Moonwalk -> 5) Disappear & Peek other side -> 6) Walk back & "bas kar"!
+                            runNextTapAction()
                         }
                         lastTapMs = now
                     } else {
@@ -246,6 +248,119 @@ class PetOverlayService : Service() {
         handler.removeCallbacks(idleRunnable)
         activeAnimator?.cancel()
         enterBedSleep()
+    }
+
+    private fun runNextTapAction() {
+        handler.removeCallbacks(idleRunnable)
+        activeAnimator?.cancel()
+        petView.customBubbleText = null
+        val step = tapStep % 6
+        tapStep = (tapStep + 1) % 6
+
+        when (step) {
+            0 -> {
+                // Step 1: Wish (greeting wave!)
+                petView.state = PetState.WAVING_HI
+                handler.postDelayed(idleRunnable, 2600L)
+            }
+            1 -> {
+                // Step 2: Dance!
+                petView.state = PetState.DANCING
+                handler.postDelayed(idleRunnable, 2800L)
+            }
+            2 -> {
+                // Step 3: Show Heart!
+                petView.state = PetState.HEART_SHOW
+                handler.postDelayed(idleRunnable, 2800L)
+            }
+            3 -> {
+                // Step 4: Moonwalk with little feet!
+                val startX = petParams.x
+                val onRight = (startX + petParams.width / 2) >= screenW / 2
+                val slideDist = (130f * resources.displayMetrics.density).toInt()
+                val midX = if (onRight) (startX - slideDist).coerceAtLeast(10) else (startX + slideDist).coerceAtMost(screenW - petParams.width - 10)
+                // Moonwalk faces opposite of travel direction!
+                petView.facingRight = onRight
+                petView.state = PetState.MOONWALK
+                activeAnimator = ValueAnimator.ofInt(startX, midX, startX).apply {
+                    duration = 2600L
+                    interpolator = AccelerateDecelerateInterpolator()
+                    addUpdateListener { va ->
+                        petParams.x = va.animatedValue as Int
+                        if (petView.isAttachedToWindow) windowManager.updateViewLayout(petView, petParams)
+                    }
+                    addListener(object : android.animation.AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(animation: android.animation.Animator) {
+                            petView.facingRight = !onRight
+                            if (petView.state == PetState.MOONWALK) petView.state = PetState.IDLE_WATCH
+                        }
+                    })
+                    start()
+                }
+            }
+            4 -> {
+                // Step 5: Disappear from current corner & sneakily peek from the OPPOSITE side!
+                homeX = petParams.x
+                homeY = petParams.y
+                val onRight = (petParams.x + petParams.width / 2) >= screenW / 2
+                val exitX = if (onRight) screenW + 40 else -petParams.width - 40
+                val peekX = if (onRight) -(petParams.width * 0.42f).toInt() else screenW - (petParams.width * 0.58f).toInt()
+
+                petView.facingRight = onRight
+                petView.state = PetState.WALKING_OFF
+                activeAnimator = ValueAnimator.ofInt(petParams.x, exitX).apply {
+                    duration = 950L
+                    interpolator = AccelerateDecelerateInterpolator()
+                    addUpdateListener { va ->
+                        petParams.x = va.animatedValue as Int
+                        if (petView.isAttachedToWindow) windowManager.updateViewLayout(petView, petParams)
+                    }
+                    addListener(object : android.animation.AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(animation: android.animation.Animator) {
+                            petParams.x = if (onRight) -petParams.width - 20 else screenW + 20
+                            petView.facingRight = onRight
+                            petView.state = PetState.PEEKING
+                            windowManager.updateViewLayout(petView, petParams)
+                            activeAnimator = ValueAnimator.ofInt(petParams.x, peekX).apply {
+                                duration = 700L
+                                interpolator = AccelerateDecelerateInterpolator()
+                                addUpdateListener { va2 ->
+                                    petParams.x = va2.animatedValue as Int
+                                    if (petView.isAttachedToWindow) windowManager.updateViewLayout(petView, petParams)
+                                }
+                                start()
+                            }
+                        }
+                    })
+                    start()
+                }
+            }
+            5 -> {
+                // Step 6: Walk back to home spot & playfully say "bas kar"!
+                val targetX = homeX.coerceIn(0, (screenW - petParams.width).coerceAtLeast(0))
+                petView.facingRight = targetX >= petParams.x
+                petView.state = PetState.WALKING_IN
+                activeAnimator = ValueAnimator.ofInt(petParams.x, targetX).apply {
+                    duration = 1350L
+                    interpolator = AccelerateDecelerateInterpolator()
+                    addUpdateListener { va ->
+                        petParams.x = va.animatedValue as Int
+                        if (petView.isAttachedToWindow) windowManager.updateViewLayout(petView, petParams)
+                    }
+                    addListener(object : android.animation.AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(animation: android.animation.Animator) {
+                            petView.facingRight = targetX < screenW / 2
+                            petView.customBubbleText = "bas kar"
+                            petView.state = PetState.IDLE_WATCH
+                            handler.postDelayed({
+                                if (petView.customBubbleText == "bas kar") petView.customBubbleText = null
+                            }, 2800L)
+                        }
+                    })
+                    start()
+                }
+            }
+        }
     }
 
     private fun openGeminiApp() {
