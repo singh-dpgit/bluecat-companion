@@ -124,8 +124,7 @@ class PetOverlayService : Service() {
         }
     }
 
-    private fun setupMainPet()
-        setupStarView() {
+    private fun setupMainPet() {
         val density = resources.displayMetrics.density
         val sizePx = (136f * density * PetPreferences.getScale(this)).toInt()
 
