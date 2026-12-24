@@ -540,6 +540,9 @@ class PetOverlayService : Service() {
     private fun enterBedSleep() {
         handler.removeCallbacks(idleRunnable)
         activeAnimator?.cancel()
+        isStarMode = false
+        isAwayForVideo = false
+        starView?.visibility = View.GONE
         petView.visibility = View.VISIBLE
         petView.state = PetState.SLEEPING_ON_BED
         PetPreferences.saveLastState(this, PetState.SLEEPING_ON_BED)
